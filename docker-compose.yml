@@ -1,0 +1,70 @@
+version: "3.9"
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: taskflow-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: rootpass
+
+  redis:
+    image: redis:7-alpine
+    container_name: taskflow-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taskflow-backend
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+    ports:
+      - "4000:4000"
+    env_file:
+      - ./backend/.env
+    environment:
+      MONGO_URI: mongodb://root:rootpass@mongodb:27017/taskflow?authSource=admin
+      REDIS_URL: redis://redis:6379
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: taskflow-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./frontend/.env.local
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_WS_URL: http://localhost:4000
+
+  inngest:
+    image: inngest/inngest:latest
+    container_name: taskflow-inngest
+    restart: unless-stopped
+    ports:
+      - "8288:8288"
+    command:
+      - "inngest"
+      - "dev"
+      - "-u"
+      - "http://backend:4000/api/inngest"
+    depends_on:
+      - backend
+
+volumes:
+  mongo_data:
